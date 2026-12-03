@@ -26,8 +26,8 @@ python -m pip install -r requirements-dataset.txt      # opsional: PBF / CSV / P
 ├── tests/                  # unittest + integrasi loopback
 ├── config/nodes.example.json
 ├── results/raw/            # CSV hasil (default --csv)
-├── results/figures/        # grafik untuk laporan
-├── docs/                   # laporan & bukti node
+├── results/figures/        # grafik hasil pengujian
+├── docs/                   # dokumentasi & bukti node
 ├── scripts/                # run_master.ps1, run_worker.ps1
 ├── requirements.txt
 ├── requirements-dataset.txt
@@ -90,7 +90,7 @@ $hosts = "IP_W1:9998,IP_W2:9998,IP_W3:9998,IP_W4:9998,IP_W5:9998,IP_W6:9998,IP_W
 python -m src.master_sort dist --dataset osm_java_lat.npy --shuffle --size 10m --hosts $hosts --workers 9 --timeout 10 --chunks-per-worker 8 --csv results/raw/demo_dist.csv
 ```
 
-### 3. Perintah demo video (maks 5 menit)
+### 3. Perintah demo
 
 Gunakan dataset dan `--size` yang sama di semua uji. Dataset hanya perlu ada di Master. Jika `osm_java_lat.npy` belum ada, ganti `--dataset osm_java_lat.npy --shuffle` dengan `--size 10m` (data sintetis).
 
@@ -133,23 +133,13 @@ python -m src.master_sort dist --dataset osm_java_lat.npy --shuffle --size 10m -
 python -m src.worker_sort --procs $procs
 ```
 
-Scalability untuk laporan:
+Scalability:
 
 ```powershell
 python -m src.master_sort bench --suite scalability --dataset osm_java_lat.npy --shuffle --size 5m --workers-list 1,2,4,6,9 --timeout 10 --repeat 1 --csv results/raw/demo_scalability.csv
 ```
 
-Untuk laporan, ulangi `seq`, `local`, `dist`, `bench --suite schedule`, dan `bench --suite scalability` dengan `--size 20m --repeat 3`.
-
-### 4. Urutan rekaman video
-
-1. **0:00-0:30** topologi 10 PC: tampilkan `hostname` dan `ipconfig` di Master + beberapa Worker.
-2. **0:30-1:00** banner 9 Worker (`HEAVY PARALLEL WORKER NODE ...`).
-3. **1:00-1:20** Master menampilkan daftar 9 Worker hasil auto-discovery.
-4. **1:20-2:20** `dist` 9 Worker: rekam `[DISPATCH]`, `[✓] TASK`, `[FASE 3: GATHER ...]`, dan `VERIFIKASI LULUS`.
-5. **2:20-3:20** `bench --suite schedule` dengan satu Worker `--slowdown 3`.
-6. **3:20-4:30** fault tolerance: Worker `--crash-after 2`, rekam `[DOWN] -> [REQUEUE] -> [RECOVERED]`, lalu restart Worker untuk `[REJOIN]`.
-7. **4:30-5:00** tunjukkan CSV hasil di `results/raw/demo_*.csv`.
+Ulangi `seq`, `local`, `dist`, `bench --suite schedule`, dan `bench --suite scalability` dengan `--size 20m --repeat 3`.
 
 ## Alur sistem
 1. Master memuat dataset publik (`--dataset`, lihat bagian Dataset) atau, bila tidak diberikan, membangkitkan data sintetis (`numpy.random.default_rng(seed)`).
@@ -214,7 +204,7 @@ Master: kumpulkan chunk terurut -> merge akhir -> verifikasi (terurut, jumlah da
 ## Dataset publik (Indonesia)
 Sumber: **OpenStreetMap Indonesia dari Geofabrik** (https://download.geofabrik.de/asia/indonesia.html).
 Tersedia per pulau (java, sumatra, kalimantan, sulawesi, ...) dalam format `.osm.pbf`. Lisensi ODbL:
-cantumkan "(c) OpenStreetMap contributors" di laporan. Kunci sort: latitude node x 1e7 (int32).
+cantumkan "(c) OpenStreetMap contributors". Kunci sort: latitude node x 1e7 (int32).
 
 ```bash
 pip install osmium numpy                       # hanya di Master
@@ -229,7 +219,7 @@ python -m src.master_sort dist --dataset osm_java_lat.npy --shuffle --size 20m
 - `--size` memotong dataset (mis. 20m); tanpa `--size` seluruh dataset dipakai. Gunakan **nilai yang sama** di semua uji.
 - Dataset juga bisa dari `.csv` / `.parquet`: `--dataset file.parquet --column nama_kolom` (butuh pandas, pyarrow). Kolom float dikali 1e6 lalu dibulatkan ke int64.
 - Dataset hanya dibutuhkan di **Master**; Worker menerima chunk lewat jaringan.
-- Catat di BAB III: nama file, tanggal unduh, jumlah elemen, dtype, kunci sort, dan apakah `--shuffle` dipakai.
+- Catat sumber data: nama file, tanggal unduh, jumlah elemen, dtype, kunci sort, dan apakah `--shuffle` dipakai.
 - Status: `src/prepare_dataset.py` belum diuji dengan file PBF asli (sandbox tanpa internet dan tanpa paket osmium). Jalankan uji `--limit 1000000` dulu. Bagian loader `.npy`/`.csv`/`.parquet` di Master sudah diuji.
 
 ## Parameter tambahan
@@ -242,7 +232,7 @@ python -m src.master_sort dist --dataset osm_java_lat.npy --shuffle --size 20m
 - Hotspot atau jaringan Wi-Fi sering memblokir UDP broadcast: jalankan Master dengan `--hosts IP_WORKER1,IP_WORKER2` (atau `ip:port`).
 - Python dan versi NumPy tidak harus sama, tetapi `src/common.py` harus identik di semua perangkat.
 
-## Pilih algoritma (`--algo`) — tulis alasannya di BAB III
+## Pilih algoritma (`--algo`)
 | Algo | Sifat | Dipakai untuk |
 |---|---|---|
 | `timsort` (default) | `sorted()` Python, CPU-bound | demo manfaat paralelisme |
@@ -277,16 +267,15 @@ python -m src.master_sort bench --suite scalability --workers-list 1,2,4,6,9 --r
 python -m src.master_sort bench --suite merge --size 10m --repeat 3
 ```
 
-## Metrik dan definisi (untuk BAB III/IV)
-- **Execution time**: dari data siap di Master sampai array terurut penuh di Master (di luar pembangkitan data & verifikasi). Dilaporkan sebagai **median** dari `--repeat` run.
+## Metrik dan definisi
+- **Execution time**: dari data siap di Master sampai array terurut penuh di Master (di luar pembangkitan data & verifikasi). Nilai yang dipakai adalah **median** dari `--repeat` run.
 - **Speedup**: `S vs seq = T_seq / T(W)`; `S vs 1W = T(1 worker) / T(W)`. **Efficiency** = `(S vs 1W) / W`. Gunakan `S vs 1W` untuk efficiency karena satu worker sudah memakai banyak core.
-- **Throughput**: juta elemen/detik. **CPU/Memory**: Master (psutil, sampling 0.5 s) dan Worker (dilaporkan per task).
+- **Throughput**: juta elemen/detik. **CPU/Memory**: Master (psutil, sampling 0.5 s) dan Worker (dicatat per task).
 - **Recovery time**: sejak kegagalan *terdeteksi* sampai task yang di-requeue selesai di worker lain. **Detection time**: sejak task dikirim sampai kegagalan terdeteksi (≈ 0 s jika koneksi putus, ≈ 5 s jika senyap/kabel dicabut). Total delay = detection + recovery.
 - **Imbalance** = busy terbesar / rata-rata busy (1.00 = seimbang). **merge%** = porsi merge serial di Master → hubungkan dengan **Amdahl**; transfer data → **communication overhead** (Pertemuan 8).
 
-## Catatan untuk laporan
-- **Baseline fair**: jalankan `seq` dan `local` pada PC dengan spesifikasi sama dengan worker (atau di master jika spesifikasinya setara), dan catat spesifikasi tiap node di BAB III.
+## Catatan tambahan
+- **Baseline fair**: jalankan `seq` dan `local` pada PC dengan spesifikasi sama dengan worker (atau di master jika spesifikasinya setara), lalu catat spesifikasi tiap node.
 - Cantumkan sumber aset: dataset = OpenStreetMap (Geofabrik) lengkap dengan URL, tanggal unduh, lisensi ODbL; rumus = Amdahl/Gustafson (Hennessy & Patterson; Gustafson 1988); `seed`, `size`, `dtype` untuk `--shuffle`.
 - Batasan sistem: Master adalah single point of failure (kegagalan Master menghentikan job dan harus diulang dari awal); Byzantine fault tidak ditangani (hanya crash dan timing failure); beban sorting relatif homogen sehingga keunggulan dynamic baru terlihat pada Worker heterogen/lambat.
-- Video: tampilkan 10 node, `dist` berjalan, lalu satu worker dimatikan.
 - Batasan jujur: kode diuji pada localhost (3 worker); pengujian 10 node fisik dilakukan kelompok. Data dikirim lewat TCP dan diverifikasi, tetapi tanpa enkripsi (jaringan lab tertutup).
